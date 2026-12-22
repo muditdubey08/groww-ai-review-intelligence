@@ -1,0 +1,125 @@
+{
+  "name": "Groww 05 - Approved Product Pulse Dashboard (Public)",
+  "nodes": [
+    {
+      "id": "00000000-0000-4000-8000-000500000001",
+      "name": "Public Groww dashboard",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "groww-public-demo",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000500000002",
+      "name": "Read approved product pulse",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        272,
+        128
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_APPROVED_REPORTS_TAB_ID"
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "00000000-0000-4000-8000-000500000003",
+      "name": "Render public read-only page",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        496,
+        128
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const rows=$input.all().map(x=>x.json).filter(x=>x.report_id&&x.approval_status==='APPROVED_BY_EXPLICIT_MCP_REQUEST').sort((a,b)=>Number(b.week_number)-Number(a.week_number));const safe=s=>String(s??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]));const cards=rows.slice(0,12).map(r=>'<article><small>Week '+safe(r.week_number)+' · '+safe(r.week_start)+' to '+safe(r.week_end)+'</small><h2>'+safe(r.report_id)+'</h2><div class=\"stats\"><span>Reviews <b>'+safe(r.sample_reviews)+'</b></span><span>Negative/mixed <b>'+safe(r.negative_or_mixed_count)+'</b></span><span>Actionable <b>'+safe(r.actionable_count)+'</b></span><span>Fee-related <b>'+safe(r.fee_related_count)+'</b></span><span>Fee confusion <b>'+safe(r.fee_confusion_count)+'</b></span></div><h3>Product pulse</h3><pre>'+safe(r.weekly_report)+'</pre><h3>Fee explanation (reviewed draft)</h3><pre>'+safe(r.fee_explanation_draft||'No approved fee explanation for this week.')+'</pre></article>').join('');const html='<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Groww Review Intelligence Demo</title><style>body{font:16px system-ui;background:#f6f8f7;color:#172d24;margin:0}header{background:#123d2e;color:white;padding:38px max(20px,calc((100vw - 900px)/2))}main{max-width:900px;margin:30px auto;padding:0 18px}article{background:white;border:1px solid #dde6e0;border-radius:16px;padding:26px;margin:20px 0;box-shadow:0 4px 18px #183b2110}.stats{display:flex;flex-wrap:wrap;gap:10px}.stats span{background:#edf5ef;border-radius:9px;padding:12px}.stats b{display:block;font-size:23px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.65 system-ui}small{color:#61776b}header small{color:#c8e0d3}h1{margin:0 0 10px}h3{margin-top:25px}</style><header><h1>Groww Review Intelligence</h1><p>Public read-only demo · Weekly product pulse and reviewed fee explanations</p><small>Independent educational prototype. Not affiliated with Groww. No customer accounts or trading actions.</small></header><main>'+(cards||'<article><h2>No approved reports available</h2><p>Approved weekly product pulse reports will appear here after human review.</p></article>')+'<p><small>Aggregated sampled reviews only. No access to internal approval, Gmail, or classification workflows.</small></p></main></html>';return [{json:{html}}];"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000500000004",
+      "name": "Respond public HTML",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        720,
+        128
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.html }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Public Groww dashboard": {
+      "main": [
+        [
+          {
+            "node": "Read approved product pulse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read approved product pulse": {
+      "main": [
+        [
+          {
+            "node": "Render public read-only page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Render public read-only page": {
+      "main": [
+        [
+          {
+            "node": "Respond public HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

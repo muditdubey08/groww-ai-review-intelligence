@@ -1,0 +1,11 @@
+analysis_id,platform,week_number,review_paraphrase,ai_sentiment,ai_primary_theme,ai_fee_related,ai_actionable
+GR-0001,iOS,1,Disputed trade and transaction charge,Negative,Trading and investment experience,Yes,Yes
+GR-0002,iOS,1,Requests lower brokerage and taxes,Negative,Fees and charges,Yes,Yes
+GR-0003,iOS,1,Requests iPad support,Neutral,App usability and reliability,No,Yes
+GR-0004,iOS,1,Requests consolidated SIP mandate debits,Neutral,Payments and account access,No,Yes
+GR-0006,iOS,1,Praises smooth reliable app,Positive,App usability and reliability,No,No
+GR-0009,iOS,1,Complains about high charges without details,Negative,Fees and charges,Yes,No
+GR-0012,iOS,1,Praises app but criticizes P&L exit,Mixed,App usability and reliability,No,Yes
+GR-0022,Android,1,Missing SLBM feature request,Neutral,Trading and investment experience,No,Yes
+GR-0023,Android,1,Account frozen and withdrawal blocked,Negative,Payments and account access,No,Yes
+GR-0028,Android,1,Good IPO experience,Positive,Trading and investment experience,No,No

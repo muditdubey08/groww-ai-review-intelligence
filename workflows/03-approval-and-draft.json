@@ -1,0 +1,762 @@
+{
+  "name": "Groww 03 - Human Approval & Gmail Draft (Private)",
+  "nodes": [
+    {
+      "id": "00000000-0000-4000-8000-000300000001",
+      "name": "MCP human approval",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "preview_id",
+              "type": "string"
+            },
+            {
+              "name": "decision",
+              "type": "string"
+            },
+            {
+              "name": "create_gmail_draft",
+              "type": "boolean"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000300000002",
+      "name": "Validate explicit approval",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        250,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const j=$input.first().json;if(j.decision!=='APPROVE')throw Error('BLOCKED: explicit human APPROVE is required; no external write performed.');if(typeof j.preview_id!=='string'||!/^GP-W\\d+-\\d+$/.test(j.preview_id))throw Error('BLOCKED: use exact staged preview_id.');if(typeof j.create_gmail_draft!=='boolean')throw Error('BLOCKED: explicit boolean create_gmail_draft required.');return [{json:{preview_id:j.preview_id,create_gmail_draft:j.create_gmail_draft}}];"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000300000003",
+      "name": "Retrieve exact staged preview",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        500,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YOUR_PREVIEW_TABLE_ID",
+          "cachedResultName": "Groww Product Pulse Approval Previews"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "preview_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.preview_id }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "00000000-0000-4000-8000-000300000004",
+      "name": "Verify preview and build log row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        750,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const req=$('Validate explicit approval').first().json;const rows=$input.all().map(x=>x.json);if(rows.length!==1||rows[0].preview_id!==req.preview_id)throw Error('BLOCKED: preview not found or ambiguous. No writes.');const p=JSON.parse(rows[0].payload_json);if(p.preview_id!==req.preview_id||p.report_status!=='DRAFT_REQUIRES_HUMAN_REVIEW'||p.approval_status!=='AWAITING_EXPLICIT_HUMAN_APPROVAL')throw Error('BLOCKED: invalid staged approval packet');if(!p.created_at||Date.now()-Date.parse(p.created_at)>7*86400000||Date.now()-Date.parse(p.created_at)<-60000)throw Error('BLOCKED: preview expired. Generate and review a new preview.');if(!p.coverage.some(w=>w.week_number===p.week_number&&w.complete&&w.sample_reviews===p.metrics.sample_reviews))throw Error('BLOCKED: sample week is incomplete');const f=p.fee_explanation;const eligible=f?.status==='EXPLANATION_DRAFT_REQUIRES_REVIEW'&&typeof f.customer_explanation_draft==='string'&&Array.isArray(f.retrieved_sources)&&f.retrieved_sources.length>=2&&Date.now()-Date.parse(f.source_verified_on+'T00:00:00Z')<=30*86400000;const draft=eligible?f.customer_explanation_draft:'';const row={report_id:p.preview_id,week_number:p.week_number,week_start:p.week_start,week_end:p.week_end,sample_reviews:p.metrics.sample_reviews,negative_or_mixed_count:p.metrics.negative_or_mixed.count,actionable_count:p.metrics.actionable.count,fee_related_count:p.metrics.fee_related.count,fee_confusion_count:p.metrics.fee_confusion_within_all_reviews.count,top_issue_themes:p.top_negative_mixed_business_themes.map(t=>t.theme+': '+t.negative_or_mixed.count+'/'+t.negative_or_mixed.denominator).join('\\n'),week_over_week_changes:p.week_over_week_changes?JSON.stringify(p.week_over_week_changes):'No complete preceding week',weekly_report:p.draft_markdown,fee_explanation_draft:draft,official_source_urls:eligible?f.retrieved_sources.map(s=>s.url).join('\\n'):'',approved_at_ist:new Date(Date.now()+19800000).toISOString().replace('Z','+05:30'),approval_status:'APPROVED_BY_EXPLICIT_MCP_REQUEST',gmail_draft_status:'NOT_REQUESTED',gmail_draft_id:''};return [{json:{row,eligible,requested:req.create_gmail_draft,email_subject:'[Groww prototype] Fee explanation — '+p.preview_id,email_body:'Independent educational prototype — customer-support wording for review; not an official Groww communication.\\n\\n'+draft}}];"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000300000005",
+      "name": "Check existing approved report",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1000,
+        0
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "cachedResultName": "Groww Combined Cleaned Reviews"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YOUR_APPROVED_REPORTS_TAB_ID",
+          "cachedResultName": "Approved Product Pulse"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "report_id",
+              "lookupValue": "={{ $json.row.report_id }}"
+            }
+          ]
+        },
+        "options": {
+          "returnFirstMatch": false
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "00000000-0000-4000-8000-000300000006",
+      "name": "Plan idempotent approved actions",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1250,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const prep=$('Verify preview and build log row').first().json;const row={...prep.row};const rows=$input.all().map(x=>x.json).filter(x=>x.report_id);if(rows.length>1||rows.some(x=>x.report_id!==row.report_id))throw Error('BLOCKED: matching report is ambiguous.');const existing=rows[0];if(existing){row.approved_at_ist=existing.approved_at_ist||row.approved_at_ist;row.gmail_draft_id=String(existing.gmail_draft_id||'');row.gmail_draft_status=String(existing.gmail_draft_status||'NOT_REQUESTED');}\nconst gmailConnectionReady=true; // Enable only after live OAuth authorization is verified.\nlet create=false;\nif(prep.requested){if(!prep.eligible){if(!row.gmail_draft_id)row.gmail_draft_status='NO_ELIGIBLE_FEE_DRAFT';}else if(row.gmail_draft_id){row.gmail_draft_status='DRAFT_CREATED';}else if(['DRAFT_CREATION_RESERVED','CHECK_GMAIL_BEFORE_RETRY'].includes(row.gmail_draft_status)){row.gmail_draft_status='CHECK_GMAIL_BEFORE_RETRY';}else if(!gmailConnectionReady){row.gmail_draft_status='GMAIL_AUTH_PENDING';}else{row.gmail_draft_status='DRAFT_CREATION_RESERVED';create=true;}}\nreturn [{json:{...row,_create_gmail_draft:create,_email_subject:prep.email_subject,_email_body:prep.email_body}}];"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000300000007",
+      "name": "Upsert approved product pulse",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1500,
+        0
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "cachedResultName": "Groww Combined Cleaned Reviews"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YOUR_APPROVED_REPORTS_TAB_ID",
+          "cachedResultName": "Approved Product Pulse"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "report_id": "={{ $json.report_id }}",
+            "week_number": "={{ $json.week_number }}",
+            "week_start": "={{ $json.week_start }}",
+            "week_end": "={{ $json.week_end }}",
+            "sample_reviews": "={{ $json.sample_reviews }}",
+            "negative_or_mixed_count": "={{ $json.negative_or_mixed_count }}",
+            "actionable_count": "={{ $json.actionable_count }}",
+            "fee_related_count": "={{ $json.fee_related_count }}",
+            "fee_confusion_count": "={{ $json.fee_confusion_count }}",
+            "top_issue_themes": "={{ $json.top_issue_themes }}",
+            "week_over_week_changes": "={{ $json.week_over_week_changes }}",
+            "weekly_report": "={{ $json.weekly_report }}",
+            "fee_explanation_draft": "={{ $json.fee_explanation_draft }}",
+            "official_source_urls": "={{ $json.official_source_urls }}",
+            "approved_at_ist": "={{ $json.approved_at_ist }}",
+            "approval_status": "={{ $json.approval_status }}",
+            "gmail_draft_status": "={{ $json.gmail_draft_status }}",
+            "gmail_draft_id": "={{ $json.gmail_draft_id }}"
+          },
+          "schema": [
+            {
+              "id": "report_id",
+              "displayName": "report_id",
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "display": true
+            },
+            {
+              "id": "week_number",
+              "displayName": "week_number",
+              "type": "number",
+              "canBeUsedToMatch": false,
+              "display": true
+            },
+            {
+              "id": "week_start",
+              "displayName": "week_start",
+              "type": "string",
+              "canBeUsedToMatch": false,
+              "display": true
+            },
+            {
+              "id": "week_end",
+              "displayName": "week_end",
+              "type": "string",
+              "canBeUsedToMatch": false,
+              "display": true
+            },
+            {
+              "id": "sample_reviews",
+              "displayName": "sample_reviews",
+              "type": "number",
+              "canBeUsedToMatch": false,
+              "display": true
+            },
+            {
+              "id": "negative_or_mixed_count",
+              "displayName": "negative_or_mixed_count",
+              "type": "number",
+              "canBeUsedToMatch": false,
+              "display": true
+            },
+            {
+              "id": "actionable_count",
+              "displayName": "actionable_count",
+              "type": "number",
+              "canBeUsedToMatch": false,
+              "display": true
+            },
+            {
+              "id": "fee_related_count",
+              "displayName": "fee_related_count",
+              "type": "number",
+              "canBeUsedToMatch": false,
+              "display": true
+            },
+            {
+              "id": "fee_confusion_count",
+              "displayName": "fee_confusion_count",
+              "type": "number",
+              "canBeUsedToMatch": false,
+              "display": true
+            },
+            {
+              "id": "top_issue_themes",
+              "displayName": "top_issue_themes",
+              "type": "string",
+              "canBeUsedToMatch": false,
+              "display": true
+            },
+            {
+              "id": "week_over_week_changes",
+              "displayName": "week_over_week_changes",
+              "type": "string",
+              "canBeUsedToMatch": false,
+              "display": true
+            },
+            {
+              "id": "weekly_report",
+              "displayName": "weekly_report",
+              "type": "string",
+              "canBeUsedToMatch": false,
+              "display": true
+            },
+            {
+              "id": "fee_explanation_draft",
+              "displayName": "fee_explanation_draft",
+              "type": "string",
+              "canBeUsedToMatch": false,
+              "display": true
+            },
+            {
+              "id": "official_source_urls",
+              "displayName": "official_source_urls",
+              "type": "string",
+              "canBeUsedToMatch": false,
+              "display": true
+            },
+            {
+              "id": "approved_at_ist",
+              "displayName": "approved_at_ist",
+              "type": "string",
+              "canBeUsedToMatch": false,
+              "display": true
+            },
+            {
+              "id": "approval_status",
+              "displayName": "approval_status",
+              "type": "string",
+              "canBeUsedToMatch": false,
+              "display": true
+            },
+            {
+              "id": "gmail_draft_status",
+              "displayName": "gmail_draft_status",
+              "type": "string",
+              "canBeUsedToMatch": false,
+              "display": true
+            },
+            {
+              "id": "gmail_draft_id",
+              "displayName": "gmail_draft_id",
+              "type": "string",
+              "canBeUsedToMatch": false,
+              "display": true
+            }
+          ],
+          "matchingColumns": [
+            "report_id"
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000300000008",
+      "name": "Create unsent Gmail draft?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1750,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ String($('Plan idempotent approved actions').first().json._create_gmail_draft) }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000300000009",
+      "name": "Create Gmail draft only",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2000,
+        -100
+      ],
+      "parameters": {
+        "resource": "draft",
+        "operation": "create",
+        "subject": "={{ $('Plan idempotent approved actions').first().json._email_subject }}",
+        "emailType": "text",
+        "message": "={{ $('Plan idempotent approved actions').first().json._email_body }}",
+        "options": {}
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000300000010",
+      "name": "Record Gmail draft outcome",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2250,
+        -100
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const plan=$('Plan idempotent approved actions').first().json;const j=$input.first().json;const draftId=typeof j.id==='string'&&j.id.trim()?j.id:'';const row=Object.fromEntries([\"report_id\",\"week_number\",\"week_start\",\"week_end\",\"sample_reviews\",\"negative_or_mixed_count\",\"actionable_count\",\"fee_related_count\",\"fee_confusion_count\",\"top_issue_themes\",\"week_over_week_changes\",\"weekly_report\",\"fee_explanation_draft\",\"official_source_urls\",\"approved_at_ist\",\"approval_status\",\"gmail_draft_status\",\"gmail_draft_id\"].map(k=>[k,plan[k]]));row.gmail_draft_id=draftId;row.gmail_draft_status=draftId?'DRAFT_CREATED':'CHECK_GMAIL_BEFORE_RETRY';return [{json:row}];"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000300000011",
+      "name": "Update Gmail draft status",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2500,
+        -100
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "cachedResultName": "Groww Combined Cleaned Reviews"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YOUR_APPROVED_REPORTS_TAB_ID",
+          "cachedResultName": "Approved Product Pulse"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "report_id": "={{ $json.report_id }}",
+            "week_number": "={{ $json.week_number }}",
+            "week_start": "={{ $json.week_start }}",
+            "week_end": "={{ $json.week_end }}",
+            "sample_reviews": "={{ $json.sample_reviews }}",
+            "negative_or_mixed_count": "={{ $json.negative_or_mixed_count }}",
+            "actionable_count": "={{ $json.actionable_count }}",
+            "fee_related_count": "={{ $json.fee_related_count }}",
+            "fee_confusion_count": "={{ $json.fee_confusion_count }}",
+            "top_issue_themes": "={{ $json.top_issue_themes }}",
+            "week_over_week_changes": "={{ $json.week_over_week_changes }}",
+            "weekly_report": "={{ $json.weekly_report }}",
+            "fee_explanation_draft": "={{ $json.fee_explanation_draft }}",
+            "official_source_urls": "={{ $json.official_source_urls }}",
+            "approved_at_ist": "={{ $json.approved_at_ist }}",
+            "approval_status": "={{ $json.approval_status }}",
+            "gmail_draft_status": "={{ $json.gmail_draft_status }}",
+            "gmail_draft_id": "={{ $json.gmail_draft_id }}"
+          },
+          "schema": [
+            {
+              "id": "report_id",
+              "displayName": "report_id",
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "display": true
+            },
+            {
+              "id": "week_number",
+              "displayName": "week_number",
+              "type": "number",
+              "canBeUsedToMatch": false,
+              "display": true
+            },
+            {
+              "id": "week_start",
+              "displayName": "week_start",
+              "type": "string",
+              "canBeUsedToMatch": false,
+              "display": true
+            },
+            {
+              "id": "week_end",
+              "displayName": "week_end",
+              "type": "string",
+              "canBeUsedToMatch": false,
+              "display": true
+            },
+            {
+              "id": "sample_reviews",
+              "displayName": "sample_reviews",
+              "type": "number",
+              "canBeUsedToMatch": false,
+              "display": true
+            },
+            {
+              "id": "negative_or_mixed_count",
+              "displayName": "negative_or_mixed_count",
+              "type": "number",
+              "canBeUsedToMatch": false,
+              "display": true
+            },
+            {
+              "id": "actionable_count",
+              "displayName": "actionable_count",
+              "type": "number",
+              "canBeUsedToMatch": false,
+              "display": true
+            },
+            {
+              "id": "fee_related_count",
+              "displayName": "fee_related_count",
+              "type": "number",
+              "canBeUsedToMatch": false,
+              "display": true
+            },
+            {
+              "id": "fee_confusion_count",
+              "displayName": "fee_confusion_count",
+              "type": "number",
+              "canBeUsedToMatch": false,
+              "display": true
+            },
+            {
+              "id": "top_issue_themes",
+              "displayName": "top_issue_themes",
+              "type": "string",
+              "canBeUsedToMatch": false,
+              "display": true
+            },
+            {
+              "id": "week_over_week_changes",
+              "displayName": "week_over_week_changes",
+              "type": "string",
+              "canBeUsedToMatch": false,
+              "display": true
+            },
+            {
+              "id": "weekly_report",
+              "displayName": "weekly_report",
+              "type": "string",
+              "canBeUsedToMatch": false,
+              "display": true
+            },
+            {
+              "id": "fee_explanation_draft",
+              "displayName": "fee_explanation_draft",
+              "type": "string",
+              "canBeUsedToMatch": false,
+              "display": true
+            },
+            {
+              "id": "official_source_urls",
+              "displayName": "official_source_urls",
+              "type": "string",
+              "canBeUsedToMatch": false,
+              "display": true
+            },
+            {
+              "id": "approved_at_ist",
+              "displayName": "approved_at_ist",
+              "type": "string",
+              "canBeUsedToMatch": false,
+              "display": true
+            },
+            {
+              "id": "approval_status",
+              "displayName": "approval_status",
+              "type": "string",
+              "canBeUsedToMatch": false,
+              "display": true
+            },
+            {
+              "id": "gmail_draft_status",
+              "displayName": "gmail_draft_status",
+              "type": "string",
+              "canBeUsedToMatch": false,
+              "display": true
+            },
+            {
+              "id": "gmail_draft_id",
+              "displayName": "gmail_draft_id",
+              "type": "string",
+              "canBeUsedToMatch": false,
+              "display": true
+            }
+          ],
+          "matchingColumns": [
+            "report_id"
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000300000012",
+      "name": "Return approval result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2750,
+        -100
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const j=$('Record Gmail draft outcome').first().json;return [{json:{report_id:j.report_id,approved:true,logged:true,gmail_draft_status:j.gmail_draft_status,gmail_draft_id:j.gmail_draft_id,email_sent:false,destination:'Approved Product Pulse'}}];"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000300000013",
+      "name": "Return log-only result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2000,
+        140
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const j=$('Plan idempotent approved actions').first().json;return [{json:{report_id:j.report_id,approved:true,logged:true,gmail_draft_status:j.gmail_draft_status,gmail_draft_id:j.gmail_draft_id,email_sent:false,destination:'Approved Product Pulse'}}];"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000300000014",
+      "name": "Sticky Note 02ffcffb",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        224,
+        -96
+      ],
+      "parameters": {
+        "content": "## Human-approved actions only\nRequires the exact private preview ID and explicit APPROVE after reviewing that preview. Provide create_gmail_draft=true only with explicit consent for a source-backed fee explanation. The Gmail node creates an unsent, recipient-free draft; no send action exists. Duplicate retries preserve the existing draft ID; if draft creation was interrupted, check Gmail before another attempt. The private Google Sheets log contains evidence and approval status, never personal customer identifiers.",
+        "color": 4,
+        "width": 656,
+        "height": 224
+      }
+    }
+  ],
+  "connections": {
+    "MCP human approval": {
+      "main": [
+        [
+          {
+            "node": "Validate explicit approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate explicit approval": {
+      "main": [
+        [
+          {
+            "node": "Retrieve exact staged preview",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retrieve exact staged preview": {
+      "main": [
+        [
+          {
+            "node": "Verify preview and build log row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify preview and build log row": {
+      "main": [
+        [
+          {
+            "node": "Check existing approved report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check existing approved report": {
+      "main": [
+        [
+          {
+            "node": "Plan idempotent approved actions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan idempotent approved actions": {
+      "main": [
+        [
+          {
+            "node": "Upsert approved product pulse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert approved product pulse": {
+      "main": [
+        [
+          {
+            "node": "Create unsent Gmail draft?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create unsent Gmail draft?": {
+      "main": [
+        [
+          {
+            "node": "Create Gmail draft only",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return log-only result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Gmail draft only": {
+      "main": [
+        [
+          {
+            "node": "Record Gmail draft outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record Gmail draft outcome": {
+      "main": [
+        [
+          {
+            "node": "Update Gmail draft status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Gmail draft status": {
+      "main": [
+        [
+          {
+            "node": "Return approval result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "executionTimeout": 120
+  }
+}
