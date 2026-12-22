@@ -46,6 +46,6 @@ Google Sheets → Gemini classification → structured-label validation → week
 
 ## Limitations
 
-The weekly report is a historical snapshot, not population prevalence. Review paraphrases are not direct quotes or independent human labels. There are zero independently human-labeled cases of the 20 prepared; accuracy is not yet measurable. Automated checks and synthetic scenario tests are not independent human verification. Source freshness and usage limits require ongoing monitoring. No financial advice, account-specific charge determination or refund promises.
+The weekly report is a historical snapshot, not population prevalence. Latest read-only coverage audit: 745/1,170 sampled review records have valid structured labels (63.7%); six weeks are complete and 425 reviews remain pending. Review paraphrases are not direct quotes or independent human labels. There are zero independently human-labeled cases of the 20 prepared; accuracy is not yet measurable. Automated checks and synthetic scenario tests are not independent human verification. Source freshness and usage limits require ongoing monitoring. No financial advice, account-specific charge determination or refund promises.
 
 The live hosted demo is verified; sanitized exports are supplied for inspection and reconstruction, not independently deployed/tested after redaction. Do not commit secrets or private customer data.

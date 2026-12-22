@@ -21,3 +21,6 @@ persisted entry, not a screenshot or a newly appended row.
 
 Private Gmail draft ID omitted for public sharing. No new approval or
 email action was performed during packaging.
+
+
+Re-verified the same report row on 22 December 2026: approval status and draft creation status matched; the original private draft ID matched without being published.
