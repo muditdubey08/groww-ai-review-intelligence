@@ -1,6 +1,6 @@
 # Official Groww source list
 
-Six curated official URLs in the published RAG knowledge base, with a recorded verification date of 22 December 2026. The approved GP-W1-39 explanation cited KB-01, KB-02, KB-05 and KB-06. The other two are retrieval candidates for other fee types. URLs are taken from the workflow and approved report; not separately refreshed during repository packaging.
+Six curated official URLs in the published RAG knowledge base, with a recorded verification date of 22 December 2026. The approved GP-W1-39 explanation cited KB-01, KB-02, KB-05 and KB-06. The other two are retrieval candidates for other fee types. URLs were reopened on 23 December 2026. The retrieved official page content supports the stored procedural guidance: transaction charge detail, contract notes, product pricing, DP debits, F&O regulatory categories and order pricing. The order-charge page retrieval was from an older indexed copy (8 months), so treat it as corroboration rather than a guaranteed current UI. The live workflow's 22 December verification date has not been edited.
 
 | ID | Source | Cited in Week 1 |
 |---|---|---|
