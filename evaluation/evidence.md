@@ -13,7 +13,7 @@
 | Public lab | Browser opened without n8n login prompt and processed synthetic review below. | Pass |
 | Dashboard | Public read-only dashboard loaded approved Week 1 report without n8n login prompt. | Pass |
 | Privacy | No credentials or private storage resource IDs in exports; public lab is isolated from Sheets writes and Gmail; exported sample paraphrases omit identifying data. | Configuration and packaging check |
-| Duplicate source IDs | 54 extra occurrences across 37 platform+ID groups in initial audit; not necessarily duplicate review content. | Requires source review |
+| Duplicate source IDs | 54 extra raw platform+ID occurrences across 37 iOS groups; all 37 contain distinct normalized review text; zero repeated normalized date/rating/title/text composites within these groups. | Source-ID reuse investigated; no automatic deletion |
 | Basic label consistency | 0 contradictions across three automated rules among the 495 initially labeled rows. | Rule check only, not accuracy |
 | Independent human-label accuracy | 0 of 20 prepared review cases have human ground-truth labels. | Not measurable |
 
@@ -92,3 +92,7 @@ The three intentional error executions are successful **guardrail checks**, not 
 ## Human review status
 
 Human verification cannot be completed by AI. 0/20 human independent cases remain and no human agreement rate is reported. See the labeling template. No human sign-off has been fabricated.
+
+## Source identifier investigation — 23 December 2026
+
+Read 1,170 records' platform, source ID, date, rating, title and text; compared normalized text and date/rating/title/text composites within repeated platform+source-ID groups. There were 37 groups (all iOS) with 54 extra source-ID occurrences. All 37 groups contain distinct normalized text; there were **0 repeated normalized texts within the same platform+source-ID group and 0 duplicate composites** within those groups. This strongly suggests source identifier reuse or collision, not duplicate content on that test. Preserve distinct review records and use the unique `analysis_id` key; no source rows were deleted. This does not prove cross-ID review uniqueness; general repeated short texts are not reliable deletion criteria.
